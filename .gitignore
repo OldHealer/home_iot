@@ -46,6 +46,7 @@ dist/
 .piolibdeps/
 
 # Local workspace state
+/.idea/
 /.engineering-kit/
 /.agents/
 /.codex/
