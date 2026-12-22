@@ -7,7 +7,7 @@ services:
     volumes:
       - data:/data:ro
     ports:
-      - "8000:8000"
+      - "${WEB_PORT:-8000}:8000"
   collector:
     build: .
     environment:
@@ -18,6 +18,7 @@ services:
   simulator:
     profiles: [sim]
     build: ./simulator
+    command: ["python", "server.py", "--bind", "0.0.0.0", "--mode", "${SIM_MODE:-live}"]
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8081/health', timeout=2).close()"]
       interval: 2s

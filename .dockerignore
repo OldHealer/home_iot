@@ -12,6 +12,7 @@ home_iot/static/*
 !home_iot/static/dashboard.css
 !home_iot/static/dashboard.js
 !home_iot/static/chart-data.mjs
+!home_iot/static/dashboard-locale.mjs
 !home_iot/static/vendor/
 home_iot/static/vendor/*
 !home_iot/static/vendor/chart-4.5.1.umd.min.js

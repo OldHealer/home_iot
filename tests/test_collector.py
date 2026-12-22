@@ -11,10 +11,11 @@ from datetime import datetime, timedelta
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from itertools import count
 from pathlib import Path
+from urllib.request import urlopen
 
 from home_iot.collector import collect
 from home_iot.storage import initialize, record
-from simulator.server import SampleHandler
+from simulator.server import SampleHandler, StepSampleHandler, live_sample
 
 
 @contextmanager
@@ -30,8 +31,31 @@ def serve(handler):
 
 
 class CollectorTest(unittest.TestCase):
-    def test_one_then_nine_cycles_in_same_database(self):
+    def test_live_samples_stay_in_range_and_change_gradually(self):
+        limits = {"temperature_c": (18, 26, 0.7), "humidity_pct": (35, 65, 1.7),
+                  "pressure_hpa": (995, 1025, 0.4)}
+        previous = None
+        for cycle in range(1, 3601):
+            sample = live_sample(cycle)
+            for key, (low, high, max_change) in limits.items():
+                self.assertTrue(low <= sample[key] <= high, (cycle, key, sample[key]))
+                if previous is not None:
+                    self.assertLessEqual(round(abs(sample[key] - previous[key]), 1), max_change)
+            previous = sample
+
         class FreshSimulator(SampleHandler):
+            cycles = count(1)
+
+        with serve(FreshSimulator) as url:
+            samples = []
+            for _ in range(10):
+                with urlopen(url + "/sample", timeout=3) as response:
+                    samples.append(json.load(response))
+            for key in limits:
+                self.assertGreater(len({sample[key] for sample in samples}), 1)
+
+    def test_one_then_nine_cycles_in_same_database(self):
+        class FreshSimulator(StepSampleHandler):
             cycles = count(1)
 
         with tempfile.TemporaryDirectory() as directory, serve(FreshSimulator) as url:

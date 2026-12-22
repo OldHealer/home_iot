@@ -1,25 +1,27 @@
 import {plotSeries, readingState} from "./chart-data.mjs";
+import {dashboardLocale, readingAge} from "./dashboard-locale.mjs";
 
 const metrics = [
-  {key: "temperature_c", label: "Температура", unit: "°C", color: "#ac541e"},
-  {key: "humidity_pct", label: "Влажность", unit: "%", color: "#187983"},
-  {key: "pressure_hpa", label: "Давление", unit: "гПа", color: "#77639f"},
+  {key: "temperature_c", unit: "°C", color: "#ac541e"},
+  {key: "humidity_pct", unit: "%", color: "#187983"},
+  {key: "pressure_hpa", unit: "hPa", color: "#77639f"},
 ];
-const number = new Intl.NumberFormat("ru-RU", {maximumFractionDigits: 1, useGrouping: false});
-const fullTime = new Intl.DateTimeFormat("ru-RU", {
-  day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit",
-});
-const clock = new Intl.DateTimeFormat("ru-RU", {hour: "2-digit", minute: "2-digit", second: "2-digit"});
-const shortClock = new Intl.DateTimeFormat("ru-RU", {hour: "2-digit", minute: "2-digit"});
-const preciseClock = new Intl.DateTimeFormat("ru-RU", {
-  hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 2,
-});
+const languageKey = "home-iot.language";
+let preference;
+try {
+  preference = window.localStorage.getItem(languageKey);
+} catch {
+  // Storage can be disabled by the browser.
+}
+let ui = dashboardLocale(preference);
 const byId = id => document.getElementById(id);
+const languageButtons = document.querySelectorAll("[data-language]");
 let period = new URLSearchParams(location.search).get("period") === "24h" ? "24h" : "1h";
 let latest = null;
 let availability = "loading";
 let pending;
-let plottedPeriod = null;
+let historyRows = null;
+let historyState = "loading";
 const plots = new Map();
 
 function setText(element, value) {
@@ -29,27 +31,18 @@ function setText(element, value) {
 function updateStatus() {
   const elapsed = latest ? Math.max(0, Date.now() - Date.parse(latest.collected_at)) : 0;
   const state = readingState(availability, latest, Date.now());
-  const names = {loading: "Загрузка", fresh: "Данные актуальны", stale: "Данные устарели",
-    empty: "Ещё нет измерений", offline: "Нет связи с API", error: "Ошибка чтения данных"};
   byId("status").dataset.state = state;
-  setText(byId("status"), names[state]);
-  let age = "";
-  if (latest) {
-    if (elapsed < 60_000) age = Math.floor(elapsed / 1000) + " с назад";
-    else if (elapsed < 3_600_000) age = Math.floor(elapsed / 60_000) + " мин назад";
-    else if (elapsed < 86_400_000) age = Math.floor(elapsed / 3_600_000) + " ч назад";
-    else age = Math.floor(elapsed / 86_400_000) + " дн. назад";
-  }
-  setText(byId("age"), age);
+  setText(byId("status"), ui.text[state]);
+  setText(byId("age"), latest ? readingAge(elapsed, ui.relative) : "");
 }
 
 function showLatest(reading) {
   latest = reading;
-  for (const {key} of metrics) setText(byId(key), reading ? number.format(reading[key]) : "—");
+  for (const {key} of metrics) setText(byId(key), reading ? ui.number.format(reading[key]) : "—");
   const time = byId("last-time");
   if (reading) time.dateTime = reading.collected_at;
   else time.removeAttribute("datetime");
-  setText(time, reading ? fullTime.format(Date.parse(reading.collected_at)) : "—");
+  setText(time, reading ? ui.fullTime.format(Date.parse(reading.collected_at)) : "—");
 }
 
 function createPlot(metric) {
@@ -58,19 +51,18 @@ function createPlot(metric) {
   row.style.setProperty("--ink", metric.color);
   row.innerHTML = '<figcaption><span class="chart-name"></span><span class="range"></span></figcaption>' +
     '<div class="plot"><canvas role="img"></canvas></div>';
-  row.querySelector(".chart-name").textContent = metric.label;
   byId("chart-panel").append(row);
   const canvas = row.querySelector("canvas");
   const chart = new Chart(canvas, {
     type: "line",
-    data: {datasets: [{label: metric.label, data: [], parsing: false, borderColor: metric.color,
+    data: {datasets: [{label: ui.text[metric.key], data: [], parsing: false, borderColor: metric.color,
       backgroundColor: metric.color + "12", fill: "start", pointBackgroundColor: metric.color,
       pointBorderWidth: 0, pointHitRadius: 9, pointHoverRadius: 5, borderWidth: 2, spanGaps: false}]},
     options: {
-      responsive: true, maintainAspectRatio: false, animation: false, locale: "ru-RU",
+      responsive: true, maintainAspectRatio: false, animation: false, locale: ui.locale,
       plugins: {legend: {display: false}, tooltip: {displayColors: false, callbacks: {
-        title: items => fullTime.format(items[0].parsed.x),
-        label: item => number.format(item.parsed.y) + " " + metric.unit,
+        title: items => ui.fullTime.format(items[0].parsed.x),
+        label: item => ui.number.format(item.parsed.y) + " " + (ui.text[metric.unit] ?? metric.unit),
       }}},
       scales: {
         x: {type: "linear", border: {display: false}, grid: {display: false},
@@ -81,39 +73,47 @@ function createPlot(metric) {
       },
     },
   });
-  return {chart, canvas, range: row.querySelector(".range")};
+  return {chart, canvas, name: row.querySelector(".chart-name"), range: row.querySelector(".range")};
 }
 
 function historyMessage(text) {
   byId("history-message").textContent = text;
   byId("history-message").hidden = false;
   byId("chart-panel").hidden = true;
-  plottedPeriod = null;
 }
 
-function showHistory(rows) {
-  byId("history-summary").textContent = period === "1h" ? "За последний час" : "За последние сутки";
-  if (!rows.length) {
-    historyMessage("За выбранный период измерений нет");
+function renderHistory() {
+  const summary = byId("history-summary");
+  const rows = historyRows;
+  if (historyState === "loading") {
+    summary.textContent = ui.text.historyLoading;
+    historyMessage(ui.text.historyLoading);
+    return;
+  }
+  summary.textContent = historyState === "error" ? ui.text.historyError : ui.text[period];
+  if (!rows?.length) {
+    historyMessage(historyState === "error" ? ui.text.historyUnavailable : ui.text.historyEmpty);
     return;
   }
   byId("history-message").hidden = true;
   byId("chart-panel").hidden = false;
-  plottedPeriod = period;
   const times = rows.map(row => Date.parse(row.collected_at));
   const first = times[0], last = times[times.length - 1];
-  byId("history-summary").textContent += " · " + fullTime.format(first) + " — " + clock.format(last);
+  if (historyState === "ok") summary.textContent += " · " + ui.fullTime.format(first) + " — " + ui.clock.format(last);
   // Fit all three plots to the same observation interval, even for a ten-second trial.
   const pad = first === last ? 30_000 : 0;
   const span = last - first + 2 * pad;
-  const tickTime = span < 4000 ? preciseClock : span < 300_000 ? clock : shortClock;
+  const tickTime = span < 4000 ? ui.preciseClock : span < 300_000 ? ui.clock : ui.shortClock;
   for (const metric of metrics) {
     if (!plots.has(metric.key)) plots.set(metric.key, createPlot(metric));
-    const {chart, canvas, range} = plots.get(metric.key);
+    const {chart, canvas, name, range} = plots.get(metric.key);
     const {points, min, max} = plotSeries(rows, times, metric.key);
-    range.textContent = (min === max ? number.format(min) : number.format(min) + " – " + number.format(max)) + " " + metric.unit;
-    canvas.setAttribute("aria-label", metric.label + ": " + range.textContent + ". Точек: " + rows.length);
+    range.textContent = (min === max ? ui.number.format(min) : ui.number.format(min) + " – " + ui.number.format(max)) + " " + (ui.text[metric.unit] ?? metric.unit);
+    name.textContent = ui.text[metric.key];
+    canvas.setAttribute("aria-label", name.textContent + ": " + range.textContent + ". " + ui.text.points + ": " + rows.length);
+    chart.options.locale = ui.locale;
     const series = chart.data.datasets[0];
+    series.label = name.textContent;
     series.data = points;
     series.pointRadius = ctx => {
       if (rows.length <= 30) return 3;
@@ -152,11 +152,9 @@ async function refresh() {
     availability = reading.reason.message === "api" ? "error" : "offline";
   }
   updateStatus();
-  if (history.status === "fulfilled") showHistory(history.value);
-  else {
-    byId("history-summary").textContent = "Не удалось обновить историю";
-    if (plottedPeriod !== period) historyMessage("История временно недоступна");
-  }
+  historyState = history.status === "fulfilled" ? "ok" : "error";
+  if (historyState === "ok") historyRows = history.value;
+  renderHistory();
 }
 
 function selectPeriod() {
@@ -173,11 +171,38 @@ for (const button of document.querySelectorAll("[data-period]")) {
     url.searchParams.set("period", period);
     window.history.replaceState(null, "", url);
     pending?.abort();
-    byId("history-summary").textContent = "Загрузка истории…";
-    historyMessage("Загрузка истории…");
+    historyRows = null;
+    historyState = "loading";
+    renderHistory();
     refresh();
   });
 }
+function renderLanguage() {
+  document.documentElement.lang = ui.language;
+  document.title = ui.text.room + " · Home IoT";
+  for (const button of languageButtons) {
+    button.setAttribute("aria-pressed", String(button.dataset.language === ui.language));
+  }
+  for (const el of document.querySelectorAll("[data-text]")) setText(el, ui.text[el.dataset.text]);
+  for (const el of document.querySelectorAll("[data-label]")) el.setAttribute("aria-label", ui.text[el.dataset.label]);
+  showLatest(latest);
+  updateStatus();
+  renderHistory();
+}
+
+for (const button of languageButtons) {
+  button.addEventListener("click", () => {
+    if (button.dataset.language === ui.language) return;
+    ui = dashboardLocale(button.dataset.language);
+    try {
+      window.localStorage.setItem(languageKey, ui.language);
+    } catch {
+      // The selection still applies to the current page.
+    }
+    renderLanguage();
+  });
+}
+renderLanguage();
 selectPeriod();
 refresh();
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });

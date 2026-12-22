@@ -60,10 +60,12 @@ class WebTest(unittest.TestCase):
         self.assertIn('lang="ru"', page)
         Assets().feed(page)
         self.assertIn("/static/vendor/chart-4.5.1.umd.min.js", assets)
-        for asset in [*assets, "/static/chart-data.mjs"]:
+        for asset in [*assets, "/static/chart-data.mjs", "/static/dashboard-locale.mjs"]:
             with self.subTest(asset=asset):
                 self.assertTrue(asset.startswith("/static/"))
                 with urlopen(urljoin(self.url, asset), timeout=10) as response:
+                    if asset.endswith((".js", ".mjs")):
+                        self.assertIn(response.headers.get_content_type(), ("text/javascript", "application/javascript"))
                     self.assertTrue(response.read())
 
     def test_live_data_on_initially_empty_volume(self):
