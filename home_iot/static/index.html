@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#143e37">
+  <title>Климат комнаты · Home IoT</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/dashboard.css">
+</head>
+<body>
+  <header class="masthead">
+    <div class="shell masthead-inner">
+      <span class="brand"><i class="brand-mark" aria-hidden="true"><b></b><b></b><b></b></i>Home IoT</span>
+      <span class="station"><i class="node-icon" aria-hidden="true"></i>Станция <strong>desk</strong></span>
+    </div>
+  </header>
+  <main class="shell">
+    <section class="overview" aria-labelledby="room-title">
+      <div class="hero-top">
+        <h1 id="room-title">Климат комнаты</h1>
+        <span class="status" id="status" role="status" data-state="loading">Загрузка</span>
+      </div>
+      <div class="readings">
+        <div class="reading temperature"><div class="metric-label"><i class="symbol thermometer" aria-hidden="true"></i>Температура</div><p><span id="temperature_c">—</span><small>°C</small></p></div>
+        <div class="reading humidity"><div class="metric-label"><i class="symbol drop" aria-hidden="true"></i>Влажность</div><p><span id="humidity_pct">—</span><small>%</small></p></div>
+        <div class="reading pressure"><div class="metric-label"><i class="symbol gauge" aria-hidden="true"></i>Давление</div><p><span id="pressure_hpa">—</span><small>гПа</small></p></div>
+      </div>
+      <div class="sample-time"><span>Последний опрос</span> <time id="last-time">—</time><span id="age"></span></div>
+    </section>
+    <section class="history" aria-labelledby="history-title">
+      <div class="section-head">
+        <div><h2 id="history-title">История измерений</h2><p id="history-summary">Загрузка истории…</p></div>
+        <div class="periods" role="group" aria-label="Период истории">
+          <button type="button" data-period="1h" aria-pressed="true">Час</button>
+          <button type="button" data-period="24h" aria-pressed="false">Сутки</button>
+        </div>
+      </div>
+      <div id="chart-panel" class="chart-panel" hidden></div>
+      <div id="history-message" class="history-message" role="status">Загрузка истории…</div>
+    </section>
+    <noscript>Включите JavaScript, чтобы увидеть показания и графики.</noscript>
+  </main>
+  <script src="/static/vendor/chart-4.5.1.umd.min.js"></script>
+  <script type="module" src="/static/dashboard.js"></script>
+</body>
+</html>
