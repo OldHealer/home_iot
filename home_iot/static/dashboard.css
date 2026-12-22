@@ -14,6 +14,12 @@ body { margin: 0; }
 .masthead { border-bottom: 1px solid var(--border); }
 .masthead-inner, .brand, .station, .metric-label, .section-head, .sample-time, .hero-top, .status { display: flex; align-items: center; }
 .masthead-inner { min-height: 70px; justify-content: space-between; }
+.masthead-controls { display: flex; align-items: center; gap: clamp(8px, 2vw, 20px); }
+.language-switch { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 999px; background: #e7ebdf; }
+.language-switch button { min-width: 42px; min-height: 34px; padding: 0 9px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .05em; cursor: pointer; }
+.language-switch button:hover { background: #d9e3d4; color: #163b34; }
+.language-switch button[aria-pressed="true"] { background: #17463c; color: #fafbf5; box-shadow: 0 1px 3px #163b3433; }
+@media (pointer: coarse) { .language-switch button { min-height: 44px; min-width: 44px; } }
 .brand { gap: 10px; font-size: 20px; font-weight: 735; letter-spacing: -.055em; }
 .brand-mark { width: 32px; height: 32px; border-radius: 10px; background: #17463c; display: flex; align-items: center; justify-content: center; gap: 2px; }
 .brand-mark b { width: 3px; height: 10px; border-radius: 2px; background: #d1edab; transform: skewY(-16deg); }
@@ -73,6 +79,7 @@ button:focus-visible { outline: 3px solid #19735d; outline-offset: 2px; }
   .plot { height: 112px; }
 }
 @media (max-width: 550px) {
+  .masthead-inner { flex-wrap: wrap; gap: 4px 8px; padding-block: 6px; }
   .overview { padding: 22px 20px 16px; }
   .hero-top { align-items: flex-start; flex-direction: column; gap: 9px; }
   .status { padding: 4px 9px; }
